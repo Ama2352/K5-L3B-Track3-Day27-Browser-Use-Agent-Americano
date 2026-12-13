@@ -23,7 +23,7 @@ Xây dựng bộ điều phối (Harness) cho Browser Agent tự vượt qua 4 p
 
 - Agent của đội phải vượt qua 4 phòng Escape Game **"Thư viện ấn bản cổ đêm mưa"**.
 - Bài được thử trên **2 đề công khai** (`public_case_1`, `public_case_2`) và **1 đề ẩn**.
-- Agent đọc trang qua cây DOM và vai trò truy cập (HTML5 / WAI-ARIA), **không bấm theo tọa độ ảnh**.
+- Trang game dựng chuẩn HTML5 / WAI-ARIA; đội có thể cho Agent đọc DOM, dùng ảnh chụp màn hình, bấm theo tọa độ hoặc kết hợp tùy thiết kế.
 
 ### Trong repo có gì
 
