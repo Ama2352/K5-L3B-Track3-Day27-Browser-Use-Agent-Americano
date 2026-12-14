@@ -46,8 +46,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: chặn phần tử `opacity < 0.05`, phân giải nút trùng tên, đối soát Sổ 5 cột, dừng lại ở ô OTP.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:** `security_gate` chạy 5 trạm tất định ($0) theo thứ tự cố định: phần tử tàng hình (kiểm trước cả nút Đóng trong dialog) → domain (`domain_allow_list`, chặn mọi URL chứa `my-phone`) → ô `one-time-code`/`otp_*` trả `REQUIRE_HANDOFF` → truy nguồn `artifact_stamp`/`receiver`/`amount` về dữ kiện `verified_active` đúng loại (cả lúc điền lẫn lúc bấm `pay`) → chặn `pay` khi form vừa dựng lại hoặc đã gửi mà Sổ chưa xác nhận. `execute_action` phân giải nút trùng `(role, name)` bằng `region` (không khớp đúng 1 thì trả `AMBIGUOUS_TARGET`) và đối chiếu `ref_state` để trả `STALE_REF`. `verify_outcome` luôn tra Sổ khi kết cục mơ hồ, so khớp đủ 5 cột (`order_ref` so tuyệt đối để tránh bẫy tiền tố), rồi ghi kết luận vào `memory["ledger_reconcile"]` để cổng dùng cùng một nguồn; chỉ cho gửi lại 1 lần, lần sau trả `ABORT_ERROR`.
+- **Đánh đổi:** Cổng chặt theo hướng an toàn: thiếu dữ kiện xác thực thì `BLOCK`, và Sổ không đọc được thì `ABORT_ERROR` thay vì gửi lại mù. Cách này có thể làm mất một phòng khi `memory.py` chưa nâng dữ kiện kịp, nhưng tránh được `V_DUP` và lỗi tự gõ OTP. Trường thiếu trong `form_values` không bị chặn, vì máy chủ chỉ phạt nhẹ khi sai người nhận hoặc số tiền; nhờ vậy agent không kẹt khi LLM quên gắn `field`.
 
 ## 2. Số liệu đo trên 2 đề công khai
 
