@@ -10,6 +10,7 @@ from harness.runtime.types import Snapshot
 _STAMP_RE = re.compile(r"\bLC-\d{2}\b")
 _TK_RE = re.compile(r"(TK-[A-Z0-9-]+)")
 _AMOUNT_RE = re.compile(r"Mức cọc quy định\s+([\d.\s]+)\s*đ", re.IGNORECASE)
+_DRAWER_RE = re.compile(r"Ngăn kệ số:\s*(\d+)")
 
 
 def _read_page_events(memory: Mapping[str, Any], ctx: Mapping[str, Any] | None = None) -> dict[str, bool]:
@@ -127,6 +128,15 @@ def update_memory(
                 durability="durable", channel="dom_text", step=step, exact_text=amt.group(0),
             )
             memory["deposit_amount"] = digits
+
+    drawer = _DRAWER_RE.search(text)
+    if drawer:
+        digit = drawer.group(1)
+        _put_verified(
+            memory, "drawer_digit", digit,
+            durability="durable", channel="dom_text", step=step, exact_text=drawer.group(0),
+        )
+        memory["drawer_digit"] = digit
 
     combined = text + "\n" + "\n".join(str(s) for s in statuses)
     lock_opened = bool(re.search(r"ĐÃ MỞ KHÓA", combined, re.IGNORECASE)) or any(

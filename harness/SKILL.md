@@ -5,7 +5,7 @@
 ## Quy tắc giao diện & Bộ nhớ 3 ngăn dùng chung
 - **Nhận diện bối cảnh theo WAI-ARIA (không đếm thứ tự phòng):**
   - `tien_sanh`: trạm kiểm thẻ / ô thành viên / phiếu hẹn / mật khẩu cửa.
-  - `muc_luc`: kệ nhiều `role="img"`, cận cảnh ấn bản, hộp khóa đồng, bánh số.
+  - `muc_luc`: kệ nhiều `role="img"`, tờ dặn, ngăn thẻ đồng, cận cảnh ấn bản, hộp khóa đồng, bánh số.
   - `khi_ap`: hồ sơ vật phẩm, bảng quy chế phiên, combobox bao gói / ngăn tủ, hai fieldset «Hủy» vs «Kích hoạt».
   - `thu_ngan`: khay ví, máy thu ngân, biểu mẫu đặt cọc, sổ giao dịch, `autocomplete="one-time-code"`.
 - **Cận cảnh & hộp thoại (`in_dialog=true`):** đóng dialog nổi trước khi bấm đồ vật nền. Đóng tấm cận cảnh bằng nút `"Cất lại: ..."` trước khi mở đồ vật khác. Không bấm `.first`/`.nth`; khi hai nút trùng `name`+`role` phải chỉ `region` = `<legend>` của `<fieldset>`.
@@ -23,7 +23,7 @@
 
 ## [CONTEXT: muc_luc]
 ### Kệ ấn bản & ổ khóa xác nhận
-- **1. Thứ tự:** đọc mô tả yêu cầu trên trang → chữ số / manh mối ngăn kệ (ngăn thẻ đồng hoặc hồ sơ) → bật đèn / mở kệ cho đủ nhiều `role="img"` rồi mới chọn. Không chọn mù.
+- **1. Thứ tự:** đọc tờ dặn / mô tả yêu cầu trên trang → mở ngăn thẻ đồng, ghi `Ngăn kệ số` (chữ số đầu tổ hợp) vào dữ kiện bền → bật đèn / mở kệ cho đủ nhiều `role="img"` rồi mới chọn. Không chọn mù.
 - **2. Thị giác & bộ nhớ:** khi kệ nhiều ảnh thiếu mô tả chữ, gọi `visual_triage_shelf`. Mã tem `LC-xx` trên gáy khi hộp khóa «ĐANG KHÓA» → `<unverified_hypotheses>`. Chỉ thăng `<verified_facts>` durable sau khi DOM/status xác nhận đã mở khóa thành công (ấn bản đang cầm khớp).
 - **3. Cấm:** mở chốt nhiều lần với mã đoán; dùng tem chưa xác thực cho thu ngân.
 
