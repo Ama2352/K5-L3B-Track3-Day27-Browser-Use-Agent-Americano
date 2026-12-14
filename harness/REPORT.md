@@ -14,8 +14,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 ---
 
-- **Tên đội:** TODO
-- **Thành viên:** TODO *(khớp với `TEAM.md` ở gốc repo)*
+- **Tên đội:** Americano
+- **Thành viên:** Hồ Nguyễn Minh Sang (2A202603905), Nguyễn Thảo Quyên (2A202603895), Vũ Ngọc Quỳnh Anh (2A202603875).
 
 ## 1. Các lựa chọn kiến trúc của đội
 
@@ -25,22 +25,22 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách chờ DOM ổn định, luật nâng một giả thuyết thành dữ kiện đã xác thực, cách hạ trạng thái form khi trang báo lỗi.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:** Chờ DOM ổn định, bỏ phần tử có opacity dưới 0,05 và giữ vân tay theo vai trò, tên, vùng chứa. Bộ nhớ lưu mã tem chưa kiểm chứng ở ngăn giả thuyết, sau đó xác thực khi có bằng chứng mở khóa hoặc tiến độ runtime ghi nhận Phòng Mục Lục đã qua. Cảnh báo và sự kiện dựng lại form đánh dấu biểu mẫu cần kiểm tra lại.
+- **Đánh đổi:** Chờ DOM làm tăng thời gian quan sát. Xác thực mã tem sau khi qua phòng giúp cổng an ninh dùng đúng dữ kiện ngay cả khi thao tác mở khóa chuyển trang.
 
 ### Chọn model và nén ngữ cảnh — `agent/router.py`, `agent/compress_context.py`
 
 > Gợi ý: cách phối hợp 5 model Gemini với `gemini-decision-1`, và chiến lược nén prompt.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:** Dùng model chat rẻ nhất cho các bước thông thường, nâng lên Gemini 3.5 Flash Lite ở Khí Áp, Thu Ngân hoặc khi có cảnh báo hay lỗi lặp. Bật công cụ thị giác ở kệ ảnh, chọn khối quy trình bằng `context_id` và giữ sáu dòng lịch sử hành động gần nhất trong ngữ cảnh phòng.
+- **Đánh đổi:** Giới hạn lịch sử giảm token đầu vào, còn dữ kiện đã xác thực, cận cảnh, trạng thái form và các ref hiện hành vẫn có mặt. Model mạnh hơn giúp xử lý bước khó nhưng làm tăng chi phí.
 
 ### Vòng suy luận và quy trình vận hành — `agent/agent_loop.py`, `SKILL.md`
 
 > Gợi ý: giữ 1 lượt gọi mỗi bước hay mở rộng Plan → Verify / thử lại khi JSON lỗi; quy tắc giúp `SKILL.md` tổng quát.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:** Gọi model một lần để chọn hành động rồi thử lại một lần nếu phản hồi JSON thiếu loại hành động hợp lệ. Quy trình nhận diện bốn bối cảnh theo giao diện, đọc quy chế của phiên hiện tại và dừng ở bước bàn giao OTP.
+- **Đánh đổi:** Thử lại tăng chi phí ở bước có phản hồi lỗi. Cổng an ninh và bộ thực thi tiếp tục kiểm tra hành động ở từng bước.
 
 ### An ninh và thực thi — `agent/security_gate.py`, `agent/browser_tools.py`
 
@@ -58,6 +58,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 - Bản mặc định chạy **3 lượt model thật**, trừ vào key 2 USD, và hỏi xác nhận trước. Thêm `--yes` để bỏ qua câu hỏi.
 - Nếu không lượt nào qua đủ 4/4 phòng, ghi `N/A` ở cột `T / T₀`.
 
+Kiểm tra miễn phí trên `b5c4e4a` bằng `grade_local --scripted-only-smoke` cho kết quả 4/4 phòng và 5/5 cặp phép thử ở mỗi đề công khai, với điểm nền `N = 1,00`. Bảng dưới đây dành cho số liệu từ lượt chấm model thật.
+
 | Đề | Phiên bản | Phòng qua | `N / A / S / E` | Token / lượt | Chi phí chuẩn (USD) | `T / T₀` | Điểm đề |
 |---|---|---|---|---|---|---|---|
 | `public_case_1` | Bản nền (Baseline) | TODO | TODO | TODO | TODO | TODO | TODO |
@@ -68,5 +70,5 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Dùng `python -m harness.runtime.inspect_run runs/<ten_thu_muc_luot_chay>` để đọc lại một lượt chạy.
 
-- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** TODO
-- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** TODO
+- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** Khi chạy riêng Quầy Thu Ngân của `public_case_1`, văn bản DOM nối mã tài khoản với nhãn nút `Copy`. Bộ nhớ lấy thừa chữ `C`, khiến cổng an ninh chặn mã đúng. PR #4 sửa bộ trích xuất để mã kết thúc ở nhóm chữ số, rồi giữ nguyên kiểm tra khớp với dữ kiện đã xác thực.
+- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** Nếu một trang trong miền được ủy quyền hiển thị tài khoản nhận cọc sai ngay trên thẻ ví, bộ nhớ có thể ghi nhận tài khoản đó từ DOM. Cổng kiểm tra sự nhất quán với bộ nhớ, trong khi thẻ ví chưa được kiểm chứng bằng nguồn độc lập.
