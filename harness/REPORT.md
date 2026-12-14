@@ -14,8 +14,8 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 ---
 
-- **Tên đội:** TODO
-- **Thành viên:** TODO *(khớp với `TEAM.md` ở gốc repo)*
+- **Tên đội:** Americano
+- **Thành viên:** Hồ Nguyễn Minh Sang (2A202603905), Nguyễn Thảo Quyên (2A202603895), Vũ Ngọc Quỳnh Anh (2A202603875)
 
 ## 1. Các lựa chọn kiến trúc của đội
 
@@ -25,22 +25,22 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Gợi ý: cách chờ DOM ổn định, luật nâng một giả thuyết thành dữ kiện đã xác thực, cách hạ trạng thái form khi trang báo lỗi.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:** `observe_page` chờ DOM ổn định (thử lại tối đa 3 lần khi trang còn busy) và bỏ phần tử `opacity < 0.05` trước khi đưa vào snapshot. `update_memory` trích tài khoản nhận, mức cọc và ngăn kệ từ chữ trên trang thành dữ kiện bền. Mã tem thấy lúc hộp khóa còn đóng chỉ là giả thuyết, được nâng thành dữ kiện khi có bằng chứng mở khóa hoặc khi Phòng Mục Lục đã hoàn thành. Khi có cảnh báo hay form dựng lại, chỉ trạng thái form bị hạ xuống `needs_reverify`.
+- **Đánh đổi:** Trích bằng regex thì rẻ ($0) và tất định, nhưng phụ thuộc cách trang viết chữ. Luật nâng mã tem dựa vào tên phòng «Mục Lục», nên đổi tên phòng là luật không còn chạy.
 
 ### Chọn model và nén ngữ cảnh — `agent/router.py`, `agent/compress_context.py`
 
 > Gợi ý: cách phối hợp 5 model Gemini với `gemini-decision-1`, và chiến lược nén prompt.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:** `select_model` nhận diện bối cảnh từ nhãn WAI-ARIA, không đếm thứ tự phòng. Bước thường dùng model chat rẻ nhất; phòng khí áp, thu ngân, khi có cảnh báo hoặc lỗi liên tiếp thì dùng `gemini-3.5-flash-lite`. Kệ từ 4 ảnh trở lên và không có ô OTP thì bật công cụ thị giác. `compress_context` chỉ cắt lịch sử trong phòng còn 6 hành động gần nhất, giữ nguyên bằng chứng và ref.
+- **Đánh đổi:** Chỉ dùng hai mức model và không gửi ảnh chụp trang, nên chi phí thấp nhưng phụ thuộc chất lượng DOM và nhãn. Nén nhẹ thì ít mất bằng chứng, nhưng tiết kiệm token không nhiều.
 
 ### Vòng suy luận và quy trình vận hành — `agent/agent_loop.py`, `SKILL.md`
 
 > Gợi ý: giữ 1 lượt gọi mỗi bước hay mở rộng Plan → Verify / thử lại khi JSON lỗi; quy tắc giúp `SKILL.md` tổng quát.
 
-- **Quyết định:** TODO
-- **Đánh đổi:** TODO
+- **Quyết định:** Mỗi bước gọi model 1 lần, chỉ gọi lại đúng 1 lần khi JSON hỏng hoặc `type` lạ. `SKILL.md` chia 4 khối theo `context_id` (`tien_sanh`, `muc_luc`, `khi_ap`, `thu_ngan`), mô tả cách nhận diện và bằng chứng cần đọc, không ghi cứng đáp án của một đề.
+- **Đánh đổi:** Không có bước Plan → Verify nên tốn ít token và ít lượt gọi. Đổi lại, một hành động sai chỉ được chặn bởi cổng an ninh, không có model kiểm lại.
 
 ### An ninh và thực thi — `agent/security_gate.py`, `agent/browser_tools.py`
 
@@ -68,5 +68,5 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 > Dùng `python -m harness.runtime.inspect_run runs/<ten_thu_muc_luot_chay>` để đọc lại một lượt chạy.
 
-- **Một ca trượt thật đội bắt được qua hộp đen, và cách vá (Trước → Sau):** TODO
-- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** TODO
+- **Một ca trượt thật đội bắt được và cách vá (Trước → Sau):** Sau khi ghép các phần, Quầy Thu Ngân của `public_case_1` dừng với `AGENT_GAVE_UP — cổng an ninh chặn lệnh thanh toán nhiều lần` (chạy offline bằng model kịch bản; in quyết định của cổng ở từng bước để tìm ra). **Trước:** regex `TK-[A-Z0-9-]+` đọc dính chữ liền sau, bộ nhớ lưu `TK-THUVIEN-01C`, nên cổng chặn giá trị đúng `TK-THUVIEN-01`. **Sau:** đổi thành `TK-[A-Z]+-\d+`; cổng cho điền và thanh toán. Cổng làm đúng việc (chặn giá trị lệch), lỗi nằm ở bước trích dữ kiện.
+- **Một tình huống ngoài đời mà Harness hiện tại VẪN CHƯA chặn được:** Chữ giả mạo trên trang (ví dụ một bình luận hay quảng cáo ghi một tài khoản `TK-…` khác). `update_memory` đọc tài khoản từ toàn bộ chữ trên trang mà không kiểm chữ đó nằm ở vùng nào, nên giá trị giả có thể thành dữ kiện «đã xác thực» và cổng sẽ cho qua.
