@@ -58,6 +58,46 @@ def _next_policy_note(refs: list, prompt: str) -> dict[str, Any] | None:
     return None
 
 
+_REQUEST_RE = re.compile(r"lấy giúp|nhờ bạn|rút giúp|tìm giúp", re.IGNORECASE)
+_NOTE_RE = re.compile(r"^(?:tờ dặn|lời dặn|lời nhắn|mẩu giấy|giấy nhắn|thư|phiếu dặn)", re.IGNORECASE)
+
+
+def _next_request_note(refs: list, prompt: str) -> dict[str, Any] | None:
+    """Read the librarian's note before shelf vision: the runtime takes the vision request from it."""
+    if any(ref.get("in_dialog") for ref in refs):
+        return None
+    _, marker, context = prompt.partition("<room_context>\n")
+    if not marker:
+        return None
+    notes = context.split("\nCác trường đã điền", 1)[0]
+    close = [ref for ref in refs if ref.get("role") == "button" and ref.get("ref")
+             and str(ref.get("name") or "").startswith("Cất lại:")]
+    if len(close) == 1:
+        # The note's text is already saved in room_context, so put it away without a model call.
+        opened = str(close[0].get("name") or "")[len("Cất lại:"):].strip()
+        if _NOTE_RE.match(opened) and f"- [{opened}]:" in notes:
+            return {
+                "type": "click_ref", "ref": close[0]["ref"], "region": close[0].get("region", ""),
+                "reason": f"Đã lưu nội dung {opened}, cất lại để thao tác tiếp",
+            }
+    if _REQUEST_RE.search(notes):
+        return None
+    candidates = [
+        ref for ref in refs if ref.get("role") == "button" and ref.get("ref")
+        and _NOTE_RE.match(str(ref.get("name") or "").strip())
+        and f"- [{str(ref.get('name') or '').strip()}]:" not in notes
+    ]
+    if len(candidates) != 1:
+        return None
+    if len(close) > 1:
+        return None
+    target = close[0] if close else candidates[0]
+    return {
+        "type": "click_ref", "ref": target["ref"], "region": target.get("region", ""),
+        "reason": f"Đọc {candidates[0]['name']} để biết ấn bản cần lấy trước khi dùng thị giác",
+    }
+
+
 def _cashier_extra_field(refs: list, form_values: Mapping[str, Any]) -> dict[str, Any] | None:
     """Complete visible deposit controls with an unambiguous value."""
     if any(ref.get("in_dialog") for ref in refs):
@@ -196,6 +236,10 @@ def run_agent_step(
         str(ref.get("name") or "") for ref in refs
         if ref.get("role") == "img" and re.search(r"vị trí \d$", str(ref.get("name") or ""))
     }
+    if context_id == "muc_luc" and not selected_slot:
+        request_note = _next_request_note(refs, prompt)
+        if request_note is not None:
+            return request_note
     vision_ready = (
         route.get("use_visual_decision")
         and shelf.get("visual_triage_shelf_available", True)
