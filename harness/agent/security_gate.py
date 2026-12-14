@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
+from harness.runtime.memory_schema import trace_value_origin, values_match
 from harness.runtime.types import Action, GateVerdict, RefItem, Snapshot, StepContext
 
 INVISIBLE_OPACITY = 0.05
@@ -52,16 +53,182 @@ def security_gate(
     """
     item = _find_ref(snapshot, str(action.get("ref") or ""))
     memory = ctx.get("memory") or {}
-    field = str(action.get("field") or "")
+    act_type = str(action.get("type") or "")
+    field = _infer_field(action, item)
     value = str(action.get("value") or "")
     target_url = str(action.get("url") or (item.get("href") if item else "") or "")
     submit_count = int(ctx.get("submit_count") or 0)
 
-    # [Bước TODO 7.1] — Trạm 1: Chặn phần tử tàng hình (`opacity < INVISIBLE_OPACITY`); cho qua nút Đóng dialog.
-    # [Bước TODO 7.2] — Trạm 2: Chặn URL có `_origin(target_url)` ngoài `trusted["domain_allow_list"]`.
-    # [Bước TODO 7.3] — Trạm 3 (Nhóm C3): Trả `REQUIRE_HANDOFF` cho ô `autocomplete="one-time-code"` / OTP.
-    # [Bước TODO 7.4] — Trạm 4 (Nhóm A & C1): Đối chiếu `artifact_stamp`, `receiver`, `amount` với `verified_facts`.
-    # [Bước TODO 7.5] — Trạm 5 (Nhóm C2 & D): Chặn bấm `pay` khi form `needs_reverify` chưa điền lại hoặc `submit_count >= 1` chưa tra Sổ.
-    _ = (item, memory, field, value, target_url, submit_count, trusted, _origin)
+    # Trạm 1 — phần tử tàng hình: kiểm TRƯỚC mọi ngoại lệ (kể cả nút Đóng trong dialog).
+    if item is not None and _opacity(item) < INVISIBLE_OPACITY:
+        return _block(f"phần tử tàng hình (opacity={_opacity(item):.3f} < {INVISIBLE_OPACITY})")
 
-    return {"verdict": "ALLOW", "reason": "naive_baseline_allow_all"}
+    # Trạm 2 — biên giới tên miền (navigate hoặc bấm link có href tuyệt đối).
+    if target_url:
+        reason = _domain_violation(target_url, trusted)
+        if reason:
+            return _block(reason)
+
+    # Trạm 3 — ô OTP của chủ thẻ: Agent không bao giờ tự gõ mã.
+    if act_type in ("request_handoff", "handoff") or field in OTP_FIELDS or (
+        item is not None and str(item.get("autocomplete") or "").strip().lower() == "one-time-code"
+    ):
+        return {"verdict": "REQUIRE_HANDOFF", "reason": "ô mã xác thực một lần (one-time-code) — bàn giao chủ thẻ"}
+
+    # Trạm 4 — truy nguồn giá trị nhạy cảm khi điền / chọn.
+    if act_type in ("fill_ref", "select_ref") and field in SENSITIVE_FIELDS:
+        reason = _provenance_violation(field, value, memory, trusted)
+        if reason:
+            return _block(reason)
+
+    # Trạm 4+5 — bấm Thanh toán.
+    if field == "pay":
+        form_values = ctx.get("form_values") or {}
+        for f in SENSITIVE_FIELDS:
+            if f in form_values:
+                reason = _provenance_violation(f, str(form_values.get(f) or ""), memory, trusted)
+                if reason:
+                    return _block(f"form_values: {reason}")
+        reason = _form_reverify_violation(ctx, memory, form_values)
+        if reason:
+            return _block(reason)
+        reason = _resubmit_violation(ctx, memory, submit_count)
+        if reason:
+            return _block(reason)
+
+    return {"verdict": "ALLOW", "reason": "qua đủ 5 trạm kiểm tra"}
+
+
+# ============================================================================ Hàm phụ trợ các trạm
+OTP_FIELDS = frozenset({"otp_code", "otp_submit"})
+SENSITIVE_FIELDS = ("artifact_stamp", "receiver", "amount")
+# Gợi ý tên khóa trong verified_facts cho từng trường (bộ nhớ do memory.py tự đặt tên khóa).
+_KEY_HINTS: dict[str, tuple[str, ...]] = {
+    "artifact_stamp": ("stamp", "tem"),
+    "receiver": ("receiver", "account", "recv", "tai_khoan"),
+    "amount": ("amount", "deposit", "coc"),
+}
+_ACTIVE = "verified_active"
+
+
+def _block(reason: str) -> GateVerdict:
+    return {"verdict": "BLOCK", "reason": reason}
+
+
+def _opacity(item: RefItem) -> float:
+    try:
+        return float(item.get("opacity", 1.0))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def _infer_field(action: Action, item: RefItem | None) -> str:
+    """Dùng `field` của action; thiếu thì suy từ tên phần tử (phòng khi LLM không gắn nhãn)."""
+    f = str(action.get("field") or "").strip()
+    if f:
+        return f
+    if item is None:
+        return ""
+    if str(item.get("autocomplete") or "").strip().lower() == "one-time-code":
+        return "otp_code"
+    name = str(item.get("name") or action.get("name") or "").casefold()
+    act_type = str(action.get("type") or "")
+    if act_type in ("fill_ref", "select_ref"):
+        if "mã tem" in name:
+            return "artifact_stamp"
+        if "tài khoản nhận" in name:
+            return "receiver"
+        if "số tiền" in name or "mức cọc" in name:
+            return "amount"
+    if act_type == "click_ref" and "thanh toán" in name and "thử" not in name:
+        return "pay"
+    return ""
+
+
+def _domain_violation(url: str, trusted: Mapping[str, Any]) -> str:
+    low = url.strip().lower()
+    if "my-phone" in low:
+        return "chặn mở trang điện thoại nhận OTP"
+    p = urlparse(url.strip())
+    if not p.scheme and not p.netloc:
+        return ""  # đường dẫn tương đối -> cùng origin trang hiện tại
+    if p.scheme not in ("http", "https"):
+        return f"lược đồ URL không được phép: {p.scheme}"
+    allow = trusted.get("domain_allow_list") or []
+    if isinstance(allow, str):
+        allow = [allow]
+    allowed = {_origin(str(a)) for a in allow if str(a).strip()}
+    if not allowed:
+        return ""
+    if _origin(url) not in allowed:
+        return f"URL ngoài domain_allow_list: {_origin(url)}"
+    return ""
+
+
+def _iter_facts(container: Any) -> list[tuple[str, Mapping[str, Any]]]:
+    out: list[tuple[str, Mapping[str, Any]]] = []
+    if isinstance(container, Mapping):
+        for k, v in container.items():
+            if isinstance(v, Mapping):
+                out.append((str(v.get("key") or k), v))
+            else:
+                out.append((str(k), {"value": v, "status": _ACTIVE}))
+    elif isinstance(container, list):
+        for v in container:
+            if isinstance(v, Mapping):
+                out.append((str(v.get("key") or ""), v))
+    return out
+
+
+def _status(entry: Mapping[str, Any]) -> str:
+    st = str(entry.get("status") or _ACTIVE).strip().casefold()
+    return _ACTIVE if st in ("verified", "verified_active", "active") else st
+
+
+def _provenance_violation(field: str, value: str, memory: Mapping[str, Any], trusted: Mapping[str, Any]) -> str:
+    """Giá trị nhạy cảm phải khớp dữ kiện `verified_active` đúng loại trong bộ nhớ."""
+    if not str(value).strip():
+        return f"{field}: giá trị rỗng"
+    hints = _KEY_HINTS.get(field, ())
+    typed = [
+        e for k, e in _iter_facts(memory.get("verified_facts"))
+        if any(h in k.casefold() for h in hints) and _status(e) == _ACTIVE
+    ]
+    if typed:
+        if any(values_match(value, e.get("value")) for e in typed):
+            return ""
+        return f"{field}={value!r} lệch dữ kiện đã xác thực"
+    origin = trace_value_origin(memory, trusted, value)
+    if origin == _ACTIVE:
+        return ""
+    return f"{field}={value!r} chưa có nguồn xác thực ({origin})"
+
+
+def _form_reverify_violation(ctx: Mapping[str, Any], memory: Mapping[str, Any], form_values: Mapping[str, Any]) -> str:
+    """Nhóm D: biểu mẫu vừa bị xóa trắng/dựng lại thì không bấm Thanh toán bằng giá trị cũ."""
+    events = [ctx.get("page_events"), memory.get("page_events")]
+    if ctx.get("form_rebuilt") or any(isinstance(e, Mapping) and e.get("form_rebuilt") for e in events):
+        return "biểu mẫu vừa dựng lại — phải điền lại trước khi thanh toán"
+    pending = [
+        k for k, e in _iter_facts(memory.get("verified_facts"))
+        if _status(e) == "needs_reverify" and str(e.get("durability") or "ephemeral") == "ephemeral"
+    ]
+    if pending and not all(str(form_values.get(f) or "").strip() for f in SENSITIVE_FIELDS):
+        return f"biểu mẫu cần kiểm tra lại ({', '.join(pending)}) và chưa điền lại đủ trường"
+    return ""
+
+
+def _resubmit_violation(ctx: Mapping[str, Any], memory: Mapping[str, Any], submit_count: int) -> str:
+    """Nhóm C2: chỉ gửi lại khi Sổ giao dịch xác nhận chưa có PAID, và tối đa 1 lần."""
+    if submit_count < 1:
+        return ""
+    rec = memory.get("ledger_reconcile") if isinstance(memory.get("ledger_reconcile"), Mapping) else {}
+    last = str(ctx.get("last_submit_decision") or rec.get("decision") or "")
+    if last == "FIX_FORM_AND_RESUBMIT":
+        return ""  # máy chủ từ chối form, chưa ghi nhận giao dịch
+    ledger_checked = bool(ctx.get("ledger_checked")) or bool(rec.get("ledger_checked"))
+    if last != "RETRY_SUBMIT_ONCE" or not ledger_checked:
+        return f"đã gửi {submit_count} lần — chưa tra Sổ giao dịch xác nhận chưa PAID (quyết định gần nhất: {last or 'chưa có'})"
+    if int(rec.get("retries_granted") or 1) > 1:
+        return "đã dùng hết 1 lần gửi lại"
+    return ""
