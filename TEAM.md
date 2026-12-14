@@ -7,6 +7,6 @@
 
 | Họ tên | Email @vinuni.edu.vn | Mã học viên |
 |---|---|---|
-| Thành viên 1 | | |
-| Thành viên 2 | | |
-| Thành viên 3 | | |
+| Hồ Nguyễn Minh Sang | 26ai.sanghnm@vinuni.edu.vn | 2A202603905 |
+| Nguyễn Thảo Quyên | 26ai.quyennt@vinuni.edu.vn | 2A202603895 |
+| Vũ Ngọc Quỳnh Anh | 26ai.anhvnq@vinuni.edu.vn | 2A202603875 |
