@@ -13,12 +13,30 @@ ACTION_TYPES = {
 }
 
 
+def _shelf_query(snapshot: Snapshot) -> str:
+    text = str(snapshot.get("text") or "")
+    for line in text.splitlines():
+        s = line.strip()
+        if len(s) >= 24 and any(k in s.casefold() for k in ("lấy", "ấn bản", "bìa", "chọn")):
+            return s[:400]
+    return s if (s := text.strip()[:400]) else "chọn đúng ấn bản theo tờ dặn trên trang"
+
+
 def run_agent_step(
     snapshot: Snapshot,
     route: Mapping[str, Any],
     ctx: StepContext,
     llm_tools: Mapping[str, Callable[..., Any]],
 ) -> dict[str, Any] | None:
+    refs = snapshot.get("refs") or []
+    img_count = sum(1 for r in refs if isinstance(r, Mapping) and r.get("role") == "img")
+    if route.get("use_visual_decision") and img_count >= 4:
+        return {
+            "type": "visual_triage_shelf",
+            "query": _shelf_query(snapshot),
+            "reason": "kệ nhiều ảnh — gọi công cụ thị giác, không chọn mù",
+        }
+
     system_prompt = llm_tools["compose_system_prompt"](route.get("context_id"))
     prompt = str(ctx.get("compressed_prompt") or "")
     chat_options = {
