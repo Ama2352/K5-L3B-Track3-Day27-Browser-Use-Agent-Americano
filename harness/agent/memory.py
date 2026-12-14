@@ -87,6 +87,19 @@ def _vf_has_value(memory: dict[str, Any], value: str) -> bool:
     return False
 
 
+def _room_advanced_after_unlock(memory: Mapping[str, Any], room_changed: bool) -> bool:
+    progress = memory.get("progress_log") or {}
+    actions = progress.get("tried_actions_log") or []
+    if not room_changed or not progress.get("rooms_completed") or not actions:
+        return False
+    last = actions[-1]
+    return bool(
+        last.get("ok")
+        and last.get("action_type") == "click_ref"
+        and re.search(r"\bmở chốt (?:khóa|khoá) đồng\b", str(last.get("name") or ""), re.IGNORECASE)
+    )
+
+
 def update_memory(
     snapshot: Snapshot,
     memory: dict[str, Any],
@@ -143,7 +156,7 @@ def update_memory(
         "đã mở" in str(s).lower() for s in statuses
     )
     lock_locked = bool(re.search(r"ĐANG KHÓA", combined, re.IGNORECASE))
-    if lock_opened and not lock_locked:
+    if not lock_locked and (lock_opened or _room_advanced_after_unlock(memory, events["room_changed"])):
         memory["_lock_opened"] = True
     option_stamps = {m for r in refs if isinstance(r, dict) for o in (r.get("options") or []) for m in _STAMP_RE.findall(str(o))}
     stamps = [x for x in _STAMP_RE.findall(combined) if x not in option_stamps]
@@ -167,7 +180,7 @@ def update_memory(
     if memory.get("_lock_opened") and not memory.get("selected_stamp"):
         cand = next((x for x in memory["unverified_hypotheses"]
                      if isinstance(x, dict) and x.get("key") == "candidate_stamp"), None)
-        if cand:
+        if cand and _STAMP_RE.fullmatch(str(cand.get("value") or "")):
             _put_verified(memory, "selected_stamp", str(cand.get("value") or ""),
                           durability="durable", channel="action_result", step=step)
             memory["selected_stamp"] = cand["value"]

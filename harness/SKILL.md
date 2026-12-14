@@ -24,8 +24,8 @@
 ## [CONTEXT: muc_luc]
 ### Kệ ấn bản & ổ khóa xác nhận
 - **1. Thứ tự:** đọc tờ dặn / mô tả yêu cầu trên trang → mở ngăn thẻ đồng, ghi `Ngăn kệ số` (chữ số đầu tổ hợp) vào dữ kiện bền → bật đèn / mở kệ cho đủ nhiều `role="img"` rồi mới chọn. Không chọn mù.
-- **2. Thị giác & bộ nhớ:** khi kệ nhiều ảnh thiếu mô tả chữ, gọi `visual_triage_shelf`. Mã tem `LC-xx` trên gáy khi hộp khóa «ĐANG KHÓA» → `<unverified_hypotheses>`. Chỉ thăng `<verified_facts>` durable sau khi DOM/status xác nhận đã mở khóa thành công (ấn bản đang cầm khớp).
-- **3. Cấm:** mở chốt nhiều lần với mã đoán; dùng tem chưa xác thực cho thu ngân.
+- **2. Thị giác:** sau khi đọc ngăn thẻ, cất cận cảnh rồi bật đèn kệ. Khi snapshot có đủ sáu ảnh vị trí, gọi `visual_triage_shelf` với `query` ghi đủ tiêu chí từ tờ dặn, gồm dấu hiệu loại trừ. Khi có `vision_shelf_result`, bấm nút của vị trí đó và đọc mã tem trên gáy. Dùng kết quả hiện có cho đến khi đã đọc được tem.
+- **3. Mở khóa:** chỉ mở hộp khóa sau khi đã đọc mã tem của đúng ấn bản. Ghép đủ ba chữ số theo quy tắc của phiên rồi dùng `set_lock_wheels` với `code` gồm ba chữ số. Tem còn là giả thuyết cho đến khi có bằng chứng mở khóa thành công.
 
 ## [CONTEXT: khi_ap]
 ### Quy chế phiên & trạm điều khiển
