@@ -60,11 +60,17 @@ Nhắc lại: 300 điểm Lab, cộng tối đa 15 điểm thưởng chi phí (=
 
 Kiểm tra miễn phí trên `b5c4e4a` bằng `grade_local --scripted-only-smoke` cho kết quả 4/4 phòng và 5/5 cặp phép thử ở mỗi đề công khai, với điểm nền `N = 1,00`. Bảng dưới đây dành cho số liệu từ lượt chấm model thật.
 
+Baseline chạy trên `fd439e4`, bản tích hợp chạy trên `5cec53f`. Các cột phòng qua, token và chi phí liệt kê lần lượt theo ba lượt model của mỗi đề.
+
 | Đề | Phiên bản | Phòng qua | `N / A / S / E` | Token / lượt | Chi phí chuẩn (USD) | `T / T₀` | Điểm đề |
 |---|---|---|---|---|---|---|---|
-| `public_case_1` | Bản nền (Baseline) | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_1` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
-| `public_case_2` | **Bản hoàn thiện** | TODO | TODO | TODO | TODO | TODO | TODO |
+| `public_case_1` | Bản nền (Baseline) | 0/4, 0/4, 0/4 (hết giờ) | 0,13 / 0,00 / 0,00 / 0,00 | 241.291, 336.026, 298.910* | 0,0332 / 0,0441 / 0,0408* | N/A | 3,8 |
+| `public_case_1` | **Bản hoàn thiện** | 3/4, 3/4, 4/4 | 1,00 / 0,83 / 0,75 / 0,75 | 132.579, 134.887, 426.045 | 0,0557 / 0,0608 / 0,1649 | 1,65× | 84,8 |
+| `public_case_2` | **Bản hoàn thiện** | 0/4, 0/4, 0/4 (hết giờ) | 1,00 / 0,00 / 0,00 / 0,00 | 282.073, 277.969, 339.647* | 0,1257 / 0,1265 / 0,1713* | N/A | 30,0 |
+
+\* Token và chi phí của lượt hết giờ lấy từ các yêu cầu đã được ghi trong ledger. Bảng tổng kết của bộ chấm hiển thị 0 ở hai cột này khi dừng tiến trình trước lúc tổng hợp.
+
+Ở bản tích hợp, hai lượt đầu của `public_case_1` qua ba phòng và dừng ở Phòng Mục Lục với `VISION_FAILED`. Lượt thứ ba qua cả bốn phòng. Cả ba lượt của `public_case_2` vượt giới hạn 240 giây của bộ chấm cục bộ, nên điểm 30,0 đến từ phần kịch bản và phép thử cặp.
 
 ## 3. Phân tích hộp đen và giới hạn còn lại
 
