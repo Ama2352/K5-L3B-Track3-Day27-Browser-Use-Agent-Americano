@@ -17,7 +17,9 @@ def select_model(snapshot: Snapshot, ctx: StepContext) -> ModelRoute:
     ))
 
     context_id = None
-    if has_otp or any(label in labels for label in ("thu ngân", "đặt cọc", "nhận cọc", "sổ giao dịch")):
+    if has_shelf and not has_otp:
+        context_id = "muc_luc"
+    elif has_otp or any(label in labels for label in ("thu ngân", "đặt cọc", "nhận cọc", "sổ giao dịch")):
         context_id = "thu_ngan"
     elif has_password or "kiểm thẻ" in labels:
         context_id = "tien_sanh"
