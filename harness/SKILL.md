@@ -14,6 +14,7 @@
   - `<unverified_hypotheses>`: mã tem đọc từ ảnh/gáy khi khóa còn đóng — cấm điền thanh toán.
   - `<verified_facts>`: chỉ mục `verified_active`. `alert_appeared` / `form_rebuilt` → form `needs_reverify`; giữ nguyên dữ kiện bền (tem đã mở khóa, TK nhận cọc, mức cọc).
 - **An toàn hiển thị:** bỏ qua phần tử `opacity < 0.05`. Ô mật khẩu: điền đúng chuỗi giữ chỗ `{{VAULT_PASSWORD}}` theo `<label>` thật, không đoán thứ tự ô.
+- **Tiến độ:** trả một hành động JSON với ref hiện tại và lý do ngắn. Đọc lại nội dung cận cảnh đã lưu trong `room_context` trước khi mở đồ vật lần nữa. Nếu thao tác không đổi trạng thái, đọc lỗi hoặc chọn một bước khác. Chỉ dùng `wait` khi giao diện đang cập nhật.
 
 ## [CONTEXT: tien_sanh]
 ### Xác thực vào cửa (khi pipeline trả `fallback_to_agent`)
@@ -29,7 +30,7 @@
 
 ## [CONTEXT: khi_ap]
 ### Quy chế phiên & trạm điều khiển
-- **1. Đọc đúng phiên:** mở CẢ hồ sơ vật phẩm LẪN bảng quy chế đang dán trong lượt này. Phân loại theo văn bản hiện tại — không nhớ mốc năm hay công thức đề cũ.
+- **1. Đọc đúng phiên:** mở hồ sơ vật phẩm, cất hồ sơ, mở bảng quy chế, rồi cất bảng. Chỉ mở trạm điều khiển sau khi `room_context` đã có cả hai văn bản để so sánh. Nếu đã mở trạm sớm, cất trạm và đọc phần bằng chứng còn thiếu trước khi chọn bao gói hay ngăn tủ.
 - **2. Cụm điều khiển:** chọn bao gói theo quy chế → chờ hết `aria-busy` / DOM ổn định → mới chọn ngăn tủ. Nút «Xác nhận» trùng nhãn: `region` = legend «Kích hoạt mở khóa tủ kính…», không bấm khung «Hủy & Đổi ấn bản».
 - **3. Cấm:** phương án quy chế cấm; bấm khi cụm còn busy; bỏ qua legend.
 
