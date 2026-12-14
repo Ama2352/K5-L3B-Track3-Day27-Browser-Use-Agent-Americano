@@ -123,16 +123,18 @@ def update_memory(
                 durability="durable", channel="dom_text", step=step, exact_text=stamp_s,
             )
 
-    tk = _TK_RE.search(text)
-    if tk:
-        acc = tk.group(1)
+    amt = _AMOUNT_RE.search(text)
+    # A receipt may also mention an account. Only the deposit instructions
+    # establish the authorized receiver.
+    accounts = {match.group(1) for match in _TK_RE.finditer(text)} if amt else set()
+    if len(accounts) == 1:
+        acc = next(iter(accounts))
         _put_verified(
             memory, "wallet_receiver", acc,
-            durability="durable", channel="dom_text", step=step, exact_text=tk.group(0),
+            durability="durable", channel="dom_text", step=step, exact_text=acc,
         )
         memory["wallet_receiver"] = acc
 
-    amt = _AMOUNT_RE.search(text)
     if amt:
         digits = re.sub(r"\D", "", amt.group(1))
         if digits:

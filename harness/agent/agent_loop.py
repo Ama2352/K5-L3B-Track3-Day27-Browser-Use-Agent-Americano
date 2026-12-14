@@ -80,6 +80,29 @@ def _cashier_extra_field(refs: list, form_values: Mapping[str, Any]) -> dict[str
     return None
 
 
+def _cashier_open_form(refs: list, ctx: StepContext) -> dict[str, Any] | None:
+    dialog = [ref for ref in refs if ref.get("in_dialog")]
+    if dialog:
+        options = [ref for ref in dialog if ref.get("role") == "button" and ref.get("ref")
+                   and str(ref.get("name") or "").casefold().startswith("đóng")]
+    elif ctx.get("submit_count") or any(
+        ref.get("role") in {"textbox", "combobox", "checkbox"} for ref in refs
+    ):
+        return None
+    else:
+        memory = ctx.get("memory") or {}
+        prefix = "máy thu ngân" if memory.get("wallet_receiver") and memory.get("deposit_amount") else "khay ví"
+        options = [ref for ref in refs if ref.get("role") == "button" and ref.get("ref")
+                   and str(ref.get("name") or "").casefold().startswith(prefix)]
+    if len(options) != 1:
+        return None
+    target = options[0]
+    return {
+        "type": "click_ref", "ref": target["ref"], "region": target.get("region", ""),
+        "reason": "Chuẩn bị biểu mẫu đặt cọc từ bằng chứng trên trang",
+    }
+
+
 def _cashier_verified_field(refs: list, ctx: StepContext) -> dict[str, Any] | None:
     if any(ref.get("in_dialog") for ref in refs):
         return None
@@ -157,7 +180,11 @@ def run_agent_step(
         if next_note is not None:
             return next_note
     if context_id == "thu_ngan":
-        next_field = _cashier_verified_field(refs, ctx) or _cashier_extra_field(refs, ctx.get("form_values") or {})
+        next_field = (
+            _cashier_open_form(refs, ctx)
+            or _cashier_verified_field(refs, ctx)
+            or _cashier_extra_field(refs, ctx.get("form_values") or {})
+        )
         if next_field is not None:
             return next_field
     system_prompt = llm_tools["compose_system_prompt"](context_id)
