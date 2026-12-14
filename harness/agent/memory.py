@@ -8,7 +8,7 @@ from harness.runtime.memory_schema import ensure_memory_structure
 from harness.runtime.types import Snapshot
 
 _STAMP_RE = re.compile(r"\bLC-\d{2}\b")
-_TK_RE = re.compile(r"(TK-[A-Z0-9-]+)")
+_TK_RE = re.compile(r"(TK-[A-Z]+-\d+)")
 _AMOUNT_RE = re.compile(r"Mức cọc quy định\s+([\d.\s]+)\s*đ", re.IGNORECASE)
 _DRAWER_RE = re.compile(r"Ngăn kệ số:\s*(\d+)")
 
@@ -143,7 +143,8 @@ def update_memory(
         "đã mở" in str(s).lower() for s in statuses
     )
     lock_locked = bool(re.search(r"ĐANG KHÓA", combined, re.IGNORECASE))
-    stamps = _STAMP_RE.findall(combined)
+    option_stamps = {m for r in refs if isinstance(r, dict) for o in (r.get("options") or []) for m in _STAMP_RE.findall(str(o))}
+    stamps = [x for x in _STAMP_RE.findall(combined) if x not in option_stamps]
     for st in stamps:
         if lock_opened and not lock_locked:
             _put_verified(
@@ -160,6 +161,16 @@ def update_memory(
         else:
             if not _vf_has_value(memory, st):
                 _put_unverified(memory, "candidate_stamp", st, step=step, exact_text=st, channel="dom_text")
+
+    done = (memory.get("progress_log") or {}).get("rooms_completed") or []
+    if any("Mục Lục" in str(r) for r in done):
+        cand = next((x for x in memory["unverified_hypotheses"]
+                     if isinstance(x, dict) and x.get("key") == "candidate_stamp"), None)
+        if cand and not memory.get("selected_stamp"):
+            _put_verified(memory, "selected_stamp", cand["value"],
+                          durability="durable", channel="action_result", step=step)
+            memory["selected_stamp"] = cand["value"]
+            memory["unverified_hypotheses"].remove(cand)
 
     form_dirty = bool(events["alert_appeared"] or events["form_rebuilt"] or alerts)
     if not form_dirty:
