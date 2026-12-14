@@ -113,6 +113,32 @@ def _cashier_verified_field(refs: list, ctx: StepContext) -> dict[str, Any] | No
     return None
 
 
+def _catalogue_lock_ready(ctx: StepContext) -> bool:
+    memory = ctx.get("memory") or {}
+    return bool(
+        re.fullmatch(r"[0-9]", str(memory.get("drawer_digit") or ""))
+        and any(
+            isinstance(entry, Mapping) and entry.get("key") == "candidate_stamp"
+            and re.fullmatch(r"LC-[0-9]{2}", str(entry.get("value") or ""))
+            for entry in memory.get("unverified_hypotheses") or []
+        )
+    )
+
+
+def _leave_lock_closeup(refs: list) -> dict[str, Any] | None:
+    targets = [
+        ref for ref in refs if ref.get("role") == "button" and ref.get("ref")
+        and re.match(r"^cất lại:\s*ổ (?:khóa|khoá)", str(ref.get("name") or "").casefold())
+    ]
+    if len(targets) != 1:
+        return None
+    target = targets[0]
+    return {
+        "type": "click_ref", "ref": target["ref"], "region": target.get("region", ""),
+        "reason": "Thu thập đủ chữ số ngăn thẻ và mã tem trước khi mở khóa",
+    }
+
+
 def run_agent_step(
     snapshot: Snapshot,
     route: Mapping[str, Any],
@@ -149,8 +175,36 @@ def run_agent_step(
         and not selected_slot
         and len(visible_slots) == 6
     )
+    if context_id == "muc_luc" and not selected_slot and not visible_slots and (
+        (ctx.get("memory") or {}).get("drawer_digit")
+    ):
+        lamps = [
+            ref for ref in refs if ref.get("role") == "button" and ref.get("ref")
+            and str(ref.get("name") or "").casefold().startswith("đèn")
+        ]
+        if len(lamps) == 1 and not any(ref.get("in_dialog") for ref in refs):
+            return {
+                "type": "click_ref", "ref": lamps[0]["ref"], "region": lamps[0].get("region", ""),
+                "reason": "Bật đèn để quan sát kệ sau khi đã đọc ngăn thẻ",
+            }
     if selected_slot:
-        prompt += "\nDùng vision_shelf_result để mở đúng nút vị trí và đọc tem. Nếu đã đọc tem, tiếp tục ổ khóa."
+        lock_ready = _catalogue_lock_ready(ctx)
+        if context_id == "muc_luc" and lock_ready and not any(
+            str(ref.get("name") or "").casefold().startswith("bánh số ") for ref in refs
+        ):
+            locks = [
+                ref for ref in refs if ref.get("role") == "button" and ref.get("ref")
+                and str(ref.get("name") or "").casefold().startswith(("hộp khóa", "hộp khoá"))
+            ]
+            if len(locks) == 1 and not any(ref.get("in_dialog") for ref in refs):
+                return {
+                    "type": "click_ref", "ref": locks[0]["ref"], "region": locks[0].get("region", ""),
+                    "reason": "Đã đọc đủ chữ số ngăn thẻ và mã tem, mở hộp khóa",
+                }
+        prompt += (
+            "\nĐã đọc đủ chữ số ngăn thẻ và mã tem trong bộ nhớ. Dùng set_lock_wheels theo hướng dẫn của phiên."
+            if lock_ready else "\nDùng vision_shelf_result để mở đúng nút vị trí và đọc tem."
+        )
     chat_options = {
         "model": str(route.get("model") or ""),
         "reasoning_effort": str(route.get("reasoning_effort") or "default"),
@@ -163,6 +217,7 @@ def run_agent_step(
     rejected_vision = False
     repeated_plan = False
     incomplete_payment = False
+    incomplete_lock = False
     view = (
         snapshot.get("text"), tuple(snapshot.get("alerts") or ()), tuple(snapshot.get("statuses") or ()),
         tuple((ref.get("fingerprint"), ref.get("checked"), ref.get("aria_invalid")) for ref in refs),
@@ -184,6 +239,18 @@ def run_agent_step(
             if isinstance(action_type, str) and action_type in ACTION_TYPES:
                 item = next((ref for ref in refs if ref.get("ref") == action.get("ref")), {})
                 name = str(item.get("name") or action.get("name") or "").casefold()
+                is_lock_action = action_type == "set_lock_wheels" or (
+                    action_type == "click_ref" and name.startswith(("bánh số ", "mở chốt ", "hộp khóa", "hộp khoá"))
+                )
+                if context_id == "muc_luc" and is_lock_action and (
+                    not selected_slot or not _catalogue_lock_ready(ctx)
+                ):
+                    leave = _leave_lock_closeup(refs)
+                    if leave is not None:
+                        return leave
+                    incomplete_lock = True
+                    correction = "\nCần đọc ngăn thẻ, chọn ấn bản theo thị giác và đọc mã tem trên gáy trước khi thao tác ổ khóa."
+                    continue
                 if context_id == "thu_ngan" and action_type == "click_ref" and name.startswith("thanh toán"):
                     filled = ctx.get("form_values") or {}
                     if any(not filled.get(field) for field in ("artifact_stamp", "receiver", "amount")):
@@ -203,6 +270,10 @@ def run_agent_step(
                 if action_type == "click_ref" and selected_slot:
                     slot_name = str(item.get("name") or action.get("name") or "")
                     slot = re.search(r"(?:vật phẩm|ấn bản)\s+vị trí\s+(\d+)", slot_name, re.IGNORECASE)
+                    if slot and _catalogue_lock_ready(ctx):
+                        rejected_vision = True
+                        correction = "\nĐã đọc mã tem. Dùng set_lock_wheels theo hướng dẫn của phiên."
+                        continue
                     if slot and slot[1] != selected_slot[1]:
                         rejected_vision = True
                         correction = f"\nChọn nút vị trí {selected_slot[1]} theo kết quả thị giác."
@@ -226,4 +297,6 @@ def run_agent_step(
         return {"type": "done", "reason": "Trang không tiến triển sau khi thử sửa bước lặp"}
     if incomplete_payment:
         return {"type": "done", "reason": "Biểu mẫu đặt cọc chưa có đủ dữ kiện đã xác thực"}
+    if incomplete_lock:
+        return {"type": "done", "reason": "Chưa đủ bằng chứng để thao tác ổ khóa"}
     return None
